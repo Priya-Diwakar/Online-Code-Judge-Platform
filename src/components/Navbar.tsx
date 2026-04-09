@@ -1,8 +1,11 @@
 import { Link, useLocation } from "react-router-dom";
-import { Code2, Terminal, Zap } from "lucide-react";
+import { Code2, Terminal, Zap, LogIn, LogOut } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { Button } from "@/components/ui/button";
 
 const Navbar = () => {
   const location = useLocation();
+  const { user, signOut } = useAuth();
 
   const linkClass = (path: string) =>
     `px-4 py-2 rounded-md text-sm font-mono transition-all duration-200 ${
@@ -35,6 +38,19 @@ const Navbar = () => {
               Dashboard
             </span>
           </Link>
+          {user ? (
+            <Button variant="ghost" size="sm" onClick={signOut} className="font-mono text-muted-foreground hover:text-destructive">
+              <LogOut className="w-3.5 h-3.5 mr-1" />
+              Logout
+            </Button>
+          ) : (
+            <Link to="/login">
+              <Button variant="ghost" size="sm" className="font-mono text-muted-foreground hover:text-primary">
+                <LogIn className="w-3.5 h-3.5 mr-1" />
+                Login
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
     </nav>
