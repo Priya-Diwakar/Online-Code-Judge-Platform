@@ -1,10 +1,11 @@
-import { Link, useLocation } from "react-router-dom";
-import { Code2, Terminal, Zap, LogIn, LogOut } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Code2, Terminal, Zap, LogIn, LogOut, Settings } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 
 const Navbar = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const { user, signOut } = useAuth();
 
   const linkClass = (path: string) =>
@@ -13,6 +14,11 @@ const Navbar = () => {
         ? "bg-primary/10 text-primary neon-glow-cyan"
         : "text-muted-foreground hover:text-primary"
     }`;
+
+  const handleLogout = async () => {
+    await signOut();
+    navigate("/login");
+  };
 
   return (
     <nav className="border-b border-border bg-card/80 backdrop-blur-md sticky top-0 z-50">
@@ -39,10 +45,18 @@ const Navbar = () => {
             </span>
           </Link>
           {user ? (
-            <Button variant="ghost" size="sm" onClick={signOut} className="font-mono text-muted-foreground hover:text-destructive">
-              <LogOut className="w-3.5 h-3.5 mr-1" />
-              Logout
-            </Button>
+            <>
+              <Link to="/settings" className={linkClass("/settings")}>
+                <span className="flex items-center gap-1.5">
+                  <Settings className="w-3.5 h-3.5" />
+                  Settings
+                </span>
+              </Link>
+              <Button variant="ghost" size="sm" onClick={handleLogout} className="font-mono text-muted-foreground hover:text-destructive">
+                <LogOut className="w-3.5 h-3.5 mr-1" />
+                Logout
+              </Button>
+            </>
           ) : (
             <Link to="/login">
               <Button variant="ghost" size="sm" className="font-mono text-muted-foreground hover:text-primary">
