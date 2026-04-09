@@ -31,14 +31,14 @@ const Index = () => (
         Get hints, debug your code, and level up your skills.
       </p>
       <div className="flex gap-3 justify-center">
-        <Link to="/problems">
+        <Link to="/login">
           <Button className="bg-primary/20 text-primary hover:bg-primary/30 border border-primary/30 font-mono gap-1.5 neon-glow-cyan">
-            Start Coding <ChevronRight className="w-4 h-4" />
+            Login <ChevronRight className="w-4 h-4" />
           </Button>
         </Link>
-        <Link to="/dashboard">
+        <Link to="/signup">
           <Button variant="outline" className="font-mono border-border text-muted-foreground hover:text-foreground">
-            Dashboard
+            Sign Up
           </Button>
         </Link>
       </div>
