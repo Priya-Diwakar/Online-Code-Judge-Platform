@@ -1,0 +1,44 @@
+import { Link, useLocation } from "react-router-dom";
+import { Code2, Terminal, Zap } from "lucide-react";
+
+const Navbar = () => {
+  const location = useLocation();
+
+  const linkClass = (path: string) =>
+    `px-4 py-2 rounded-md text-sm font-mono transition-all duration-200 ${
+      location.pathname === path
+        ? "bg-primary/10 text-primary neon-glow-cyan"
+        : "text-muted-foreground hover:text-primary"
+    }`;
+
+  return (
+    <nav className="border-b border-border bg-card/80 backdrop-blur-md sticky top-0 z-50">
+      <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between">
+        <Link to="/" className="flex items-center gap-2 group">
+          <div className="w-8 h-8 rounded-md bg-primary/20 flex items-center justify-center neon-glow-cyan">
+            <Code2 className="w-5 h-5 text-primary" />
+          </div>
+          <span className="font-display text-lg font-bold text-primary neon-text-cyan tracking-wider">
+            CODEX
+          </span>
+        </Link>
+        <div className="flex items-center gap-2">
+          <Link to="/problems" className={linkClass("/problems")}>
+            <span className="flex items-center gap-1.5">
+              <Terminal className="w-3.5 h-3.5" />
+              Problems
+            </span>
+          </Link>
+          <Link to="/dashboard" className={linkClass("/dashboard")}>
+            <span className="flex items-center gap-1.5">
+              <Zap className="w-3.5 h-3.5" />
+              Dashboard
+            </span>
+          </Link>
+        </div>
+      </div>
+    </nav>
+  );
+};
+
+export default Navbar;
