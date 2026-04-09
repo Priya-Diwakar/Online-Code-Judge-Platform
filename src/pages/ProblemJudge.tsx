@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Play, Upload, ChevronLeft, Clock, MessageSquare, X, CheckCircle2, XCircle, AlertCircle, Loader2 } from "lucide-react";
 
-const RUN_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/run-code`;
+const RUN_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/runcode`;
 
 const languages = ["python", "java", "cpp"] as const;
 const langLabels: Record<string, string> = { python: "Python", java: "Java", cpp: "C++" };
