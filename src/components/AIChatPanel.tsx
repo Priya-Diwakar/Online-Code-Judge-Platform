@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Bot, Send, Sparkles, Bug, Zap, Code2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 import ReactMarkdown from "react-markdown";
 
 interface Message {
@@ -13,13 +14,86 @@ interface AIChatPanelProps {
   language: string;
 }
 
+const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-chat`;
+
 const quickActions = [
-  { label: "Explain", icon: Code2, prompt: "Explain my code step by step" },
-  { label: "Optimize", icon: Zap, prompt: "Suggest optimizations for my code" },
-  { label: "Find Bug", icon: Bug, prompt: "Find bugs or issues in my code" },
+  { label: "Explain", icon: Code2, action: "explain", prompt: "Explain my code step by step" },
+  { label: "Optimize", icon: Zap, action: "optimize", prompt: "Suggest optimizations for my code" },
+  { label: "Find Bug", icon: Bug, action: "debug", prompt: "Find bugs or issues in my code" },
 ];
 
+async function streamChat({
+  messages,
+  code,
+  language,
+  action,
+  onDelta,
+  onDone,
+  onError,
+}: {
+  messages: Message[];
+  code: string;
+  language: string;
+  action?: string;
+  onDelta: (text: string) => void;
+  onDone: () => void;
+  onError: (msg: string) => void;
+}) {
+  const resp = await fetch(CHAT_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+    },
+    body: JSON.stringify({ messages, code, language, action }),
+  });
+
+  if (!resp.ok) {
+    const data = await resp.json().catch(() => ({}));
+    onError(data.error || `Error ${resp.status}`);
+    return;
+  }
+
+  if (!resp.body) {
+    onError("No response body");
+    return;
+  }
+
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    let idx: number;
+    while ((idx = buffer.indexOf("\n")) !== -1) {
+      let line = buffer.slice(0, idx);
+      buffer = buffer.slice(idx + 1);
+      if (line.endsWith("\r")) line = line.slice(0, -1);
+      if (!line.startsWith("data: ")) continue;
+      const json = line.slice(6).trim();
+      if (json === "[DONE]") {
+        onDone();
+        return;
+      }
+      try {
+        const parsed = JSON.parse(json);
+        const content = parsed.choices?.[0]?.delta?.content;
+        if (content) onDelta(content);
+      } catch {
+        buffer = line + "\n" + buffer;
+        break;
+      }
+    }
+  }
+  onDone();
+}
+
 const AIChatPanel = ({ code, language }: AIChatPanelProps) => {
+  const { toast } = useToast();
   const [messages, setMessages] = useState<Message[]>([
     { role: "assistant", content: "Hey! I'm your AI coding assistant. Ask me to explain, optimize, or debug your code. I'll give hints, not full solutions — unless you ask! 🚀" },
   ]);
@@ -31,23 +105,48 @@ const AIChatPanel = ({ code, language }: AIChatPanelProps) => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages]);
 
-  const sendMessage = async (text: string) => {
+  const sendMessage = async (text: string, action?: string) => {
     if (!text.trim() || isLoading) return;
     const userMsg: Message = { role: "user", content: text };
-    setMessages((prev) => [...prev, userMsg]);
+    const newMessages = [...messages, userMsg];
+    setMessages(newMessages);
     setInput("");
     setIsLoading(true);
 
-    // Mock AI response - will be replaced with Lovable AI integration
-    setTimeout(() => {
-      const mockResponse = getMockResponse(text, code, language);
-      setMessages((prev) => [...prev, { role: "assistant", content: mockResponse }]);
+    let assistantSoFar = "";
+
+    const upsertAssistant = (chunk: string) => {
+      assistantSoFar += chunk;
+      setMessages((prev) => {
+        const last = prev[prev.length - 1];
+        if (last?.role === "assistant" && prev.length > 1 && prev[prev.length - 2]?.content === text) {
+          return prev.map((m, i) => (i === prev.length - 1 ? { ...m, content: assistantSoFar } : m));
+        }
+        return [...prev, { role: "assistant", content: assistantSoFar }];
+      });
+    };
+
+    try {
+      await streamChat({
+        messages: newMessages.filter((m) => m.role === "user" || m.role === "assistant"),
+        code,
+        language,
+        action,
+        onDelta: upsertAssistant,
+        onDone: () => setIsLoading(false),
+        onError: (msg) => {
+          toast({ title: "AI Error", description: msg, variant: "destructive" });
+          setIsLoading(false);
+        },
+      });
+    } catch {
+      toast({ title: "Connection Error", description: "Could not reach AI service", variant: "destructive" });
       setIsLoading(false);
-    }, 1200);
+    }
   };
 
-  const handleQuickAction = (prompt: string) => {
-    sendMessage(`${prompt}\n\n\`\`\`${language}\n${code}\n\`\`\``);
+  const handleQuickAction = (action: string, prompt: string) => {
+    sendMessage(prompt, action);
   };
 
   return (
@@ -63,14 +162,15 @@ const AIChatPanel = ({ code, language }: AIChatPanelProps) => {
 
       {/* Quick actions */}
       <div className="p-2 border-b border-border flex gap-1.5">
-        {quickActions.map((action) => (
+        {quickActions.map((qa) => (
           <button
-            key={action.label}
-            onClick={() => handleQuickAction(action.prompt)}
-            className="flex items-center gap-1 px-2 py-1 rounded text-xs font-mono bg-muted hover:bg-primary/10 hover:text-primary transition-all"
+            key={qa.label}
+            onClick={() => handleQuickAction(qa.action, qa.prompt)}
+            disabled={isLoading}
+            className="flex items-center gap-1 px-2 py-1 rounded text-xs font-mono bg-muted hover:bg-primary/10 hover:text-primary transition-all disabled:opacity-50"
           >
-            <action.icon className="w-3 h-3" />
-            {action.label}
+            <qa.icon className="w-3 h-3" />
+            {qa.label}
           </button>
         ))}
       </div>
@@ -138,22 +238,5 @@ const AIChatPanel = ({ code, language }: AIChatPanelProps) => {
     </div>
   );
 };
-
-function getMockResponse(text: string, code: string, language: string): string {
-  const lower = text.toLowerCase();
-  if (lower.includes("explain")) {
-    return `Here's a breakdown of your ${language} code:\n\n1. The function takes input parameters and processes them\n2. The core logic needs implementation in the comment section\n3. Currently returns a default/empty value\n\n**Hint:** Think about what data structure would help you solve this efficiently. A hash map could give you O(1) lookups! 💡`;
-  }
-  if (lower.includes("bug") || lower.includes("debug") || lower.includes("error")) {
-    return `🔍 **Potential issues found:**\n\n1. The function body contains only a placeholder — the actual logic is missing\n2. Make sure to handle edge cases (empty input, single element)\n3. Check for off-by-one errors in your loops\n\n**Tip:** Add print statements to trace your variables step by step.`;
-  }
-  if (lower.includes("optimize")) {
-    return `⚡ **Optimization suggestions:**\n\n1. Consider using a **hash map** for O(1) lookups instead of nested loops\n2. You can solve this in a single pass through the data\n3. Space-time tradeoff: use O(n) extra space to get O(n) time complexity\n\nThis would improve from O(n²) to O(n).`;
-  }
-  if (lower.includes("hint") || lower.includes("help")) {
-    return `💡 **Hint:**\n\nThink about what you're looking for at each step. Can you use a data structure to remember what you've already seen?\n\nTry breaking the problem into smaller parts:\n1. What do you need to find?\n2. What information do you need to track?\n3. When can you stop searching?`;
-  }
-  return `Great question! Here's my take:\n\nYour code is on the right track. Focus on implementing the core algorithm in the placeholder section. Remember:\n\n- Start with a brute force approach\n- Then optimize for better time complexity\n- Don't forget edge cases!\n\nWant me to give you a specific hint? 🤔`;
-}
 
 export default AIChatPanel;
